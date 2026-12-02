@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ApiError, listTickets } from '../api/ticketsApi'
+import { errorMessage, listTickets } from '../api/ticketsApi'
 import type { PagedResult, Ticket, TicketStatus } from '../types'
 import { useDebouncedValue } from './useDebouncedValue'
 
@@ -19,7 +19,7 @@ export function useTickets() {
   const [status, setStatusState] = useState<TicketStatus | undefined>()
   // A page number only counts for the search it was chosen under (see `page` below).
   const [pageChoice, setPageChoice] = useState({ page: 1, search: '' })
-  const [reloads, setReloads] = useState(0) // bumped by "Try again"
+  const [reloads, setReloads] = useState(0) // bumped to reload the current page
   const [result, setResult] = useState<Result | null>(null)
 
   const search = useDebouncedValue(searchInput.trim(), SEARCH_DELAY_MS)
@@ -38,8 +38,7 @@ export function useTickets() {
       })
       .catch((e: unknown) => {
         if (ignore) return
-        const error = e instanceof ApiError ? e.message : 'Could not reach the server.'
-        setResult({ key, data: null, error })
+        setResult({ key, data: null, error: errorMessage(e) })
       })
     return () => {
       ignore = true
@@ -62,6 +61,6 @@ export function useTickets() {
       setPageChoice({ page: 1, search })
     },
     setPage: (next: number) => setPageChoice({ page: next, search }),
-    retry: () => setReloads((n) => n + 1),
+    reload: () => setReloads((n) => n + 1),
   }
 }

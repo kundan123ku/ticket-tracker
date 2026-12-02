@@ -76,6 +76,10 @@ button:disabled {
   background: #fafbfc;
 }
 
+.tickets td[data-label='Created'] {
+  white-space: nowrap;
+}
+
 .tickets td.title {
   width: 40%;
   font-weight: 500;
@@ -184,4 +188,98 @@ button:disabled {
   .pagination {
     flex-wrap: wrap;
   }
+}
+
+/* ---------- create form ---------- */
+.create-form {
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  background: #fff;
+  border-radius: 8px;
+}
+
+.create-form h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.create-form fieldset {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.create-form label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  color: #5b6475;
+}
+
+.create-form .row {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.create-form .row label {
+  flex: 1;
+}
+
+.create-form [aria-invalid='true'] {
+  border-color: #dc2626;
+}
+
+.field-error {
+  margin: 0;
+  min-height: 0;
+  font-size: 0.85rem;
+  color: #b91c1c;
+}
+
+.create-form .field-error:empty {
+  display: none;
+}
+
+button.primary {
+  justify-self: start;
+  color: #fff;
+  background: #2563eb;
+  border-color: #2563eb;
+}
+
+button.danger {
+  color: #fff;
+  background: #dc2626;
+  border-color: #dc2626;
+}
+
+/* ---------- row actions ---------- */
+.tickets td.actions {
+  white-space: nowrap;
+}
+
+.tickets td.actions button {
+  margin-right: 0.4rem;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.85rem;
+}
+
+.status-select {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.85rem;
+  border-radius: 999px;
+}
+
+.notice {
+  margin: 0 0 1rem;
+  padding: 0.6rem 1rem;
+  color: #166534;
+  background: #dcfce7;
+  border-radius: 6px;
+}
+
+.message.error {
+  margin-bottom: 1rem;
 }

@@ -25,6 +25,16 @@ async def test_create_ticket(client: AsyncClient) -> None:
     assert (await client.get(f"{URL}/{ticket['id']}")).json() == ticket
 
 
+async def test_create_with_explicit_status(client: AsyncClient) -> None:
+    created = await create(client, "Already started", status="in_progress")
+    assert created.status_code == 201
+    assert created.json()["status"] == "in_progress"
+
+    bad = await create(client, "Nope", status="done")
+    assert bad.status_code == 400
+    assert bad.json()["errors"][0]["field"] == "body.status"
+
+
 @pytest.mark.parametrize("title", ["", "   ", "a" * 121])
 async def test_create_rejects_bad_title(client: AsyncClient, title: str) -> None:
     response = await create(client, title)

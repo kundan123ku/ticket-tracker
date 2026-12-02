@@ -1,14 +1,74 @@
+import { useState } from 'react'
+import { deleteTicket, errorMessage, updateTicket } from '../api/ticketsApi'
+import { CreateTicketForm } from '../components/CreateTicketForm'
 import { Pagination } from '../components/Pagination'
 import { TicketTable } from '../components/TicketTable'
 import { useTickets } from '../hooks/useTickets'
 import { STATUSES, STATUS_LABELS } from '../labels'
+import type { Ticket, TicketStatus } from '../types'
 
 export function TicketListPage() {
   const t = useTickets()
+  const [busy, setBusy] = useState(false) // a status change or delete is being saved
+  const [notice, setNotice] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+
+  /** Runs one save, disables the controls meanwhile, and shows an error if it fails. */
+  async function runAction(action: () => Promise<void>) {
+    setBusy(true)
+    setNotice(null)
+    setActionError(null)
+    try {
+      await action()
+    } catch (e) {
+      setActionError(errorMessage(e))
+      t.reload() // the list may be out of date (for example the ticket was already deleted)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function changeStatus(ticket: Ticket, status: TicketStatus) {
+    // PUT replaces the whole ticket, so send the unchanged fields too.
+    const { title, description, priority } = ticket
+    return runAction(async () => {
+      await updateTicket(ticket.id, { title, description, priority, status })
+      t.reload()
+    })
+  }
+
+  function remove(ticket: Ticket) {
+    return runAction(async () => {
+      await deleteTicket(ticket.id)
+      setNotice(`Ticket #${ticket.id} deleted.`)
+      // Deleting the only ticket on the last page would leave an empty page: step back.
+      if (t.data && t.data.items.length === 1 && t.data.page > 1) t.setPage(t.data.page - 1)
+      else t.reload()
+    })
+  }
 
   return (
     <main>
       <h1>Tickets</h1>
+
+      <CreateTicketForm
+        onCreated={(ticket) => {
+          setActionError(null)
+          setNotice(`Ticket #${ticket.id} created.`)
+          t.reload()
+        }}
+      />
+
+      {notice && (
+        <p className="notice" role="status">
+          {notice}
+        </p>
+      )}
+      {actionError && (
+        <p className="message error" role="alert">
+          {actionError}
+        </p>
+      )}
 
       <div className="filters">
         <input
@@ -36,7 +96,7 @@ export function TicketListPage() {
       {t.error ? (
         <div className="message error" role="alert">
           <p>Could not load tickets: {t.error}</p>
-          <button type="button" onClick={t.retry}>
+          <button type="button" onClick={t.reload}>
             Try again
           </button>
         </div>
@@ -51,7 +111,7 @@ export function TicketListPage() {
       ) : (
         // While the next page loads, the current one stays visible but dimmed.
         <div aria-busy={t.loading} className={t.loading ? 'loading' : undefined}>
-          <TicketTable tickets={t.data.items} />
+          <TicketTable tickets={t.data.items} busy={busy} onStatusChange={changeStatus} onDelete={remove} />
           <Pagination
             page={t.data.page}
             totalPages={t.data.total_pages}

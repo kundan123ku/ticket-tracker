@@ -38,6 +38,11 @@ function isProblemDetails(body: unknown): body is ProblemDetails {
   )
 }
 
+/** Text to show a user for anything thrown by this module. */
+export function errorMessage(e: unknown): string {
+  return e instanceof ApiError ? e.message : 'Could not reach the server.'
+}
+
 async function toApiError(response: Response): Promise<ApiError> {
   try {
     const body: unknown = await response.json()

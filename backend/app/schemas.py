@@ -11,13 +11,14 @@ Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, ma
 
 
 class TicketCreate(BaseModel):
-    """Body of POST. New tickets always start as "open"."""
+    """Body of POST. status defaults to "open"."""
 
     # Unknown fields (e.g. created_at, id) are rejected instead of silently ignored.
     model_config = ConfigDict(extra="forbid")
 
     title: Title
     description: str = ""
+    status: TicketStatus = TicketStatus.OPEN
     priority: TicketPriority = TicketPriority.MEDIUM
 
 

@@ -16,6 +16,7 @@ export interface Ticket {
 export interface TicketCreate {
   title: string
   description?: string
+  status?: TicketStatus
   priority?: TicketPriority
 }
 
