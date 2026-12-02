@@ -1,0 +1,187 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #1f2430;
+  background: #f5f6f8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem;
+}
+
+h1 {
+  margin: 0 0 1rem;
+  font-size: 1.5rem;
+}
+
+/* ---------- filters ---------- */
+.filters {
+  display: flex;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.filters input {
+  flex: 1;
+}
+
+input,
+select,
+button {
+  font: inherit;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #c5cad3;
+  border-radius: 6px;
+  background: #fff;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* ---------- table ---------- */
+.tickets {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.tickets th,
+.tickets td {
+  padding: 0.75rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid #e6e8ec;
+}
+
+.tickets th {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  color: #5b6475;
+  background: #fafbfc;
+}
+
+.tickets td.title {
+  width: 40%;
+  font-weight: 500;
+}
+
+.loading {
+  opacity: 0.5;
+  transition: opacity 0.15s;
+}
+
+/* ---------- badges ---------- */
+.badge {
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  white-space: nowrap;
+  background: #e8eaee;
+}
+
+.status-open {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.status-in_progress {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.status-closed {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.priority-high {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+/* ---------- pagination and messages ---------- */
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  font-size: 0.9rem;
+}
+
+.message {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: #5b6475;
+  background: #fff;
+  border-radius: 8px;
+}
+
+.message.error {
+  color: #991b1b;
+  background: #fef2f2;
+}
+
+/* ---------- mobile: each row becomes a card ---------- */
+@media (max-width: 640px) {
+  .filters {
+    flex-direction: column;
+  }
+
+  .tickets,
+  .tickets tbody {
+    display: block;
+    background: none;
+  }
+
+  .tickets thead {
+    display: none;
+  }
+
+  .tickets tr {
+    display: block;
+    margin-bottom: 0.75rem;
+    padding: 0.5rem 1rem;
+    background: #fff;
+    border-radius: 8px;
+  }
+
+  .tickets td {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.4rem 0;
+    border: none;
+  }
+
+  .tickets td.title {
+    width: auto;
+  }
+
+  .tickets td::before {
+    content: attr(data-label);
+    color: #5b6475;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+  }
+
+  .pagination {
+    flex-wrap: wrap;
+  }
+}

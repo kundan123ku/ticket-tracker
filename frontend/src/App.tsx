@@ -1,5 +1,7 @@
+import { TicketListPage } from './pages/TicketListPage'
+
 function App() {
-  return <h1>Ticket Tracker</h1>
+  return <TicketListPage />
 }
 
 export default App
