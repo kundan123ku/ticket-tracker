@@ -104,3 +104,14 @@ async def test_summary_counts(client: AsyncClient) -> None:
 
     assert summary["by_status"] == {"open": 2, "in_progress": 0, "closed": 1}
     assert summary["by_priority"] == {"low": 1, "medium": 0, "high": 2}
+
+
+async def test_cors_allows_frontend_origin(client: AsyncClient) -> None:
+    headers = {"Origin": "http://localhost:5173", "Access-Control-Request-Method": "POST"}
+    response = await client.options(URL, headers=headers)
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+    other = await client.options(URL, headers={**headers, "Origin": "http://evil.example"})
+    assert "access-control-allow-origin" not in other.headers
