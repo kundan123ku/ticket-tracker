@@ -22,11 +22,15 @@ def verify_login(username: str, password: str) -> bool:
     """Check the credentials against the demo user from the environment."""
     # The password is always checked, even for a wrong username, and the username
     # is compared in constant time, so response time does not reveal which was wrong.
+    password_ok: bool
     try:
         password_ok = _hasher.verify(auth_settings.auth_password_hash, password)
     except (VerificationError, InvalidHashError):
         password_ok = False
-    username_ok = secrets.compare_digest(username, auth_settings.auth_username)
+    # Compare bytes: compare_digest raises TypeError for non-ASCII str.
+    username_ok = secrets.compare_digest(
+        username.encode(), auth_settings.auth_username.encode()
+    )
     return password_ok and username_ok
 
 
@@ -44,13 +48,18 @@ def get_current_user(
     unauthorized = {"WWW-Authenticate": "Bearer"}
     if credentials is None:
         raise HTTPException(status_code=401, detail="Not authenticated", headers=unauthorized)
+    invalid = HTTPException(
+        status_code=401, detail="Invalid or expired token", headers=unauthorized
+    )
     try:
         # Checks the signature and the "exp" (expiry) claim.
-        claims = jwt.decode(credentials.credentials, auth_settings.jwt_secret, algorithms=[ALGORITHM])
+        claims = jwt.decode(
+            credentials.credentials, auth_settings.jwt_secret, algorithms=[ALGORITHM]
+        )
     except jwt.InvalidTokenError:
-        raise HTTPException(status_code=401, detail="Invalid or expired token", headers=unauthorized)
+        raise invalid from None
     if claims.get("sub") != auth_settings.auth_username:
-        raise HTTPException(status_code=401, detail="Invalid or expired token", headers=unauthorized)
+        raise invalid
     return auth_settings.auth_username
 
 

@@ -41,7 +41,9 @@ async def test_bad_tokens_are_rejected(anon_client: AsyncClient) -> None:
         auth_settings.jwt_secret,
         algorithm=ALGORITHM,
     )
-    forged = jwt.encode({"sub": TEST_USERNAME}, "some-other-secret-that-is-32-chars-long", algorithm=ALGORITHM)
+    forged = jwt.encode(
+        {"sub": TEST_USERNAME}, "some-other-secret-that-is-32-chars-long", algorithm=ALGORITHM
+    )
     other_user = create_access_token("someone-else")
 
     for token in ["not-a-jwt", expired, forged, other_user]:
@@ -56,13 +58,17 @@ async def test_reads_are_public(anon_client: AsyncClient) -> None:
 
 
 async def test_login_gives_a_working_token(anon_client: AsyncClient) -> None:
-    login = await anon_client.post(LOGIN_URL, json={"username": TEST_USERNAME, "password": TEST_PASSWORD})
+    login = await anon_client.post(
+        LOGIN_URL, json={"username": TEST_USERNAME, "password": TEST_PASSWORD}
+    )
 
     assert login.status_code == 200
     body = login.json()
     assert body["token_type"] == "bearer"
 
-    created = await anon_client.post(URL, json={"title": "With token"}, headers=bearer(body["access_token"]))
+    created = await anon_client.post(
+        URL, json={"title": "With token"}, headers=bearer(body["access_token"])
+    )
     assert created.status_code == 201
 
 
@@ -70,8 +76,12 @@ async def test_login_gives_a_working_token(anon_client: AsyncClient) -> None:
     ("username", "password"),
     [(TEST_USERNAME, "wrong"), ("nobody", TEST_PASSWORD), ("", "")],
 )
-async def test_login_rejects_bad_credentials(anon_client: AsyncClient, username: str, password: str) -> None:
-    response = await anon_client.post(LOGIN_URL, json={"username": username, "password": password})
+async def test_login_rejects_bad_credentials(
+    anon_client: AsyncClient, username: str, password: str
+) -> None:
+    response = await anon_client.post(
+        LOGIN_URL, json={"username": username, "password": password}
+    )
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Incorrect username or password"  # same text for both

@@ -34,7 +34,7 @@ The database password defaults to `tickets` (local use only). To change it, set 
 
 ## Run it without Docker
 
-Needs Python 3.12+, Node 22+ (the CI uses 24), and a running PostgreSQL.
+Needs Python 3.12+, Node 22.12+ (the CI uses 24), and a running PostgreSQL.
 
 **1. Backend**
 
@@ -93,7 +93,8 @@ In Swagger (`/docs`), call `POST /api/auth/login`, then press **Authorize** and 
 ```bash
 cd backend
 createdb tickets_test               # once
-pytest                              # uses TEST_DATABASE_URL, default ...localhost:5432/tickets_test
+pytest                              # TEST_DATABASE_URL: environment variable or backend/.env,
+                                    # default postgresql+asyncpg://postgres:postgres@localhost:5432/tickets_test
 alembic check                       # fails if the models and migrations disagree (needs DATABASE_URL)
 
 cd ../frontend
@@ -133,7 +134,9 @@ A ticket has `id`, `title` (1–120 characters, trimmed), `description`, `status
 }
 ```
 
-Invalid input returns `400` (not FastAPI's default `422`). Unknown URLs, wrong methods and missing tickets use the same shape.
+Invalid input returns `400` (not FastAPI's default `422`). Unknown URLs, wrong methods, missing tickets and missing or invalid tokens use the same shape, and so does an unexpected `500` (with a generic message, never internal details).
+
+Values the database cannot store are rejected with `400` instead of crashing: a ticket id outside `1`–`2147483647`, a `page` above `1000000`, and the null character (`\u0000`) in a title, description or search text.
 
 ## Tech choices and why
 
@@ -171,6 +174,7 @@ Invalid input returns `400` (not FastAPI's default `422`). Unknown URLs, wrong m
 - **Better auth:** a users table with roles, refresh tokens in an `HttpOnly` cookie (so a reload keeps you signed in without exposing the token to scripts), token revocation, and rate limiting on the login endpoint.
 - **Ownership:** assignees and per-user permissions.
 - **Richer list:** sorting options, filtering by priority, and a "jump to page" control. Cursor-based paging would scale better than `OFFSET`.
+- **500 responses and CORS:** Starlette sends an unexpected `500` from outside the CORS layer, so a browser app sees "Could not reach the server" instead of the problem message. A small catch-all middleware inside the CORS layer would fix that.
 - **Operations:** run migrations as a separate step instead of on API start, a health check that also tests the database, structured logging, and split dev and runtime requirements so the image does not install pytest.
 - **Pinned dependencies:** lock exact backend versions (a lock file), as the frontend already has.
 - **Undo for delete,** or soft delete with an audit trail.

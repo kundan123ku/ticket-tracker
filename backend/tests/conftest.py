@@ -1,14 +1,19 @@
 import os
 from collections.abc import AsyncIterator
+from pathlib import Path
 
 import pytest
 from argon2 import PasswordHasher
+from dotenv import dotenv_values
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
-TEST_DATABASE_URL = os.environ.get(
-    "TEST_DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/tickets_test"
+# TEST_DATABASE_URL may come from the environment or from backend/.env (the environment wins).
+_settings = {**dotenv_values(Path(__file__).parents[1] / ".env"), **os.environ}
+TEST_DATABASE_URL: str = (
+    _settings.get("TEST_DATABASE_URL")
+    or "postgresql+asyncpg://postgres:postgres@localhost:5432/tickets_test"
 )
 # Tables are dropped after every test, so never run against a real database.
 if not TEST_DATABASE_URL.rsplit("/", 1)[-1].endswith("_test"):

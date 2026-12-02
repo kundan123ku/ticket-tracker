@@ -1,13 +1,26 @@
 from datetime import datetime
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from app.models import TicketPriority, TicketStatus
 
+
+def reject_null_chars[T: str | None](value: T) -> T:
+    """PostgreSQL cannot store the NUL character in text, so refuse it up front (400, not 500)."""
+    if value is not None and "\x00" in value:
+        raise ValueError("must not contain null characters")
+    return value
+
+
+NoNullChars = AfterValidator(reject_null_chars)
+
 # Whitespace is trimmed first, then the length is checked,
 # so "   " is rejected as empty.
-Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
+Title = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120), NoNullChars
+]
+Description = Annotated[str, NoNullChars]
 
 
 class TicketCreate(BaseModel):
@@ -17,7 +30,7 @@ class TicketCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: Title
-    description: str = ""
+    description: Description = ""
     status: TicketStatus = TicketStatus.OPEN
     priority: TicketPriority = TicketPriority.MEDIUM
 
@@ -28,7 +41,7 @@ class TicketUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     title: Title
-    description: str = ""
+    description: Description = ""
     status: TicketStatus
     priority: TicketPriority
 
