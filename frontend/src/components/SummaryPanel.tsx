@@ -49,12 +49,12 @@ export function SummaryPanel({ summary, error, onRetry }: Props) {
 }
 
 interface BarRow {
-  key: string // also picks the bar colour: .bar-<key>
+  key: string // also the css class: bar-<key>
   label: string
   count: number
 }
 
-/** Horizontal bars made of plain divs. A bar's width is that row's share of all tickets. */
+// bar width = this row's share of all tickets
 function BarChart({ title, rows, total }: { title: string; rows: BarRow[]; total: number }) {
   return (
     <div className="chart">
@@ -63,7 +63,7 @@ function BarChart({ title, rows, total }: { title: string; rows: BarRow[]; total
         {rows.map((row) => (
           <li key={row.key}>
             <span className="bar-label">{row.label}</span>
-            {/* The number next to it carries the data, so the bar itself is decoration. */}
+            {/* the count carries the information, the bar is decoration */}
             <span className="bar-track" aria-hidden="true">
               <span
                 className={`bar-fill bar-${row.key}`}

@@ -2,20 +2,20 @@ import { useEffect, useState } from 'react'
 import { errorMessage, getSummary } from '../api/ticketsApi'
 import type { Summary } from '../types'
 
-/** The outcome of one request, tagged with the reload count it answers. */
+// result of one request, tagged with the reload it belongs to
 interface Result {
   key: number
   data: Summary | null
   error: string | null
 }
 
-/** Loads the ticket counts. Call `reload` after anything that changes tickets. */
+// call reload() after anything that changes tickets
 export function useSummary() {
   const [reloads, setReloads] = useState(0)
   const [result, setResult] = useState<Result | null>(null)
 
   useEffect(() => {
-    let ignore = false // set if another reload started before this response arrived
+    let ignore = false // a newer request has started
     getSummary()
       .then((data) => {
         if (!ignore) setResult({ key: reloads, data, error: null })
@@ -29,7 +29,7 @@ export function useSummary() {
   }, [reloads])
 
   return {
-    // The old numbers stay on screen while a reload is in flight, so the panel does not flash.
+    // keep showing the old numbers while reloading
     data: result?.data ?? null,
     error: result?.key === reloads ? result.error : null,
     reload: () => setReloads((n) => n + 1),

@@ -4,7 +4,7 @@ import { login as apiLogin, setAuthToken, setUnauthorizedHandler } from '../api/
 import { AuthContext } from './context'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // Only the username is React state. The token itself stays inside the API module.
+  // the token itself is kept in the api module, not in React state
   const [username, setUsername] = useState<string | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
 
@@ -15,13 +15,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const login = useCallback(async (name: string, password: string) => {
-    const { access_token } = await apiLogin(name, password) // throws ApiError on failure
+    const { access_token } = await apiLogin(name, password)
     setAuthToken(access_token)
     setUsername(name)
     setSessionExpired(false)
   }, [])
 
-  // If the API says our token is no longer valid, drop back to the logged-out state.
+  // the server rejected our token: back to logged out
   useEffect(() => {
     setUnauthorizedHandler(() => {
       setAuthToken(null)

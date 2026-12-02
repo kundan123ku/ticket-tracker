@@ -6,32 +6,31 @@ import { useDebouncedValue } from './useDebouncedValue'
 const PAGE_SIZE = 10
 const SEARCH_DELAY_MS = 300
 
-/** The outcome of one request, tagged with the request it answers. */
+// result of one request, tagged with the request it belongs to
 interface Result {
   key: string
   data: PagedResult<Ticket> | null
   error: string | null
 }
 
-/** Owns the list filters and loads the matching page of tickets. */
+// owns the filters and loads the matching page of tickets
 export function useTickets() {
-  const [searchInput, setSearchInput] = useState('') // updates on every keystroke
+  const [searchInput, setSearchInput] = useState('') // changes on every keystroke
   const [status, setStatusState] = useState<TicketStatus | undefined>()
-  // A page number only counts for the search it was chosen under (see `page` below).
+  // a page number only counts for the search it was picked under (see `page` below)
   const [pageChoice, setPageChoice] = useState({ page: 1, search: '' })
-  const [reloads, setReloads] = useState(0) // bumped to reload the current page
+  const [reloads, setReloads] = useState(0) // bump to reload the page
   const [result, setResult] = useState<Result | null>(null)
 
   const search = useDebouncedValue(searchInput.trim(), SEARCH_DELAY_MS)
-  // When the debounced search changes, the old page number no longer applies: use page 1.
-  // Computing it here (not in an effect) means a new search causes only one request.
+  // a new search goes back to page 1; doing it here instead of in an effect means one request
   const page = pageChoice.search === search ? pageChoice.page : 1
 
-  // Identifies the request we want right now.
+  // identifies the request we want right now
   const key = `${status ?? ''}|${search}|${page}|${reloads}`
 
   useEffect(() => {
-    let ignore = false // set if the request changed before this response arrived
+    let ignore = false // the request changed before this answer arrived
     listTickets({ status, search, page, page_size: PAGE_SIZE })
       .then((data) => {
         if (!ignore) setResult({ key, data, error: null })
@@ -45,10 +44,10 @@ export function useTickets() {
     }
   }, [key, status, search, page])
 
-  // Loading = the latest result is not for the request we want now.
+  // loading = the latest result belongs to an older request
   const loading = result?.key !== key
   return {
-    // Kept from the previous request while a new one loads, so the table does not flash away.
+    // kept from the previous request while the next one loads
     data: result?.data ?? null,
     loading,
     error: loading ? null : (result?.error ?? null),

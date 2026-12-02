@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { ApiError, createTicket, errorMessage } from '../api/ticketsApi'
+import { ApiError, createTicket, errorMessage, getFieldErrors } from '../api/ticketsApi'
 import { PRIORITIES, PRIORITY_LABELS, STATUSES, STATUS_LABELS } from '../labels'
 import type { Ticket, TicketPriority, TicketStatus } from '../types'
 
 const TITLE_MAX = 120 // same limit as the API
 
-/** Returns an error message, or null when the title is fine. */
 function validateTitle(title: string): string | null {
   const length = title.trim().length
   if (length === 0) return 'Title is required.'
@@ -17,21 +16,15 @@ function validateTitle(title: string): string | null {
 interface ServerErrors {
   title?: string
   description?: string
-  general?: string // anything that does not belong under a field
+  general?: string // anything that has no field of its own
 }
 
-/** Sorts an API error's messages by form field. */
 function toServerErrors(e: unknown): ServerErrors {
-  if (!(e instanceof ApiError) || e.problem.errors.length === 0) return { general: errorMessage(e) }
-  const result: ServerErrors = {}
-  const other: string[] = []
-  for (const { field, message } of e.problem.errors) {
-    const name = field.replace(/^body\./, '') // "body.title" -> "title"
-    if (name === 'title' || name === 'description') result[name] ??= message
-    else other.push(`${name}: ${message}`)
-  }
-  if (other.length > 0) result.general = other.join(' ')
-  return result
+  if (!(e instanceof ApiError)) return { general: errorMessage(e) }
+  const { title, description, ...rest } = getFieldErrors(e)
+  const other = Object.entries(rest).map(([field, message]) => `${field}: ${message}`)
+  if (!title && !description && other.length === 0) return { general: e.message }
+  return { title, description, general: other.join(' ') || undefined }
 }
 
 export function CreateTicketForm({ onCreated }: { onCreated: (ticket: Ticket) => void }) {
@@ -48,7 +41,7 @@ export function CreateTicketForm({ onCreated }: { onCreated: (ticket: Ticket) =>
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setSubmitted(true)
-    if (validateTitle(title) !== null) return // do not call the API with invalid input
+    if (validateTitle(title) !== null) return
 
     setSaving(true)
     setServerErrors({})
@@ -61,17 +54,17 @@ export function CreateTicketForm({ onCreated }: { onCreated: (ticket: Ticket) =>
       setSubmitted(false)
       onCreated(ticket)
     } catch (e) {
-      setServerErrors(toServerErrors(e)) // e.g. the API rejected something we did not check
+      setServerErrors(toServerErrors(e))
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    // noValidate: we show our own inline messages instead of the browser's pop-ups.
+    // noValidate: we show our own messages instead of the browser's
     <form className="create-form" onSubmit={handleSubmit} noValidate>
       <h2>New ticket</h2>
-      {/* A disabled fieldset disables every control inside it while saving. */}
+      {/* disabling the fieldset disables every input in it while saving */}
       <fieldset disabled={saving}>
         <label>
           Title

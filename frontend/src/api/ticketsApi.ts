@@ -14,8 +14,7 @@ if (!API_URL) {
   throw new Error('VITE_API_URL is not set. Copy .env.example to .env.')
 }
 
-// The login token lives only in this variable (memory): never in localStorage or a cookie.
-// A page reload therefore logs you out. That is a deliberate trade-off, see the README.
+// The token is only kept in memory (not localStorage), so a page reload logs you out.
 let authToken: string | null = null
 let onUnauthorized: (() => void) | null = null
 
@@ -23,18 +22,18 @@ export function setAuthToken(token: string | null): void {
   authToken = token
 }
 
-/** Called when the server rejects a token we were sending (for example, it expired). */
+// called when the server rejects the token we sent, e.g. because it expired
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler
 }
 
-/** Thrown for every non-2xx response. Carries the parsed problem body. */
+// thrown for every non-2xx response
 export class ApiError extends Error {
   readonly status: number
   readonly problem: ProblemDetails
 
   constructor(problem: ProblemDetails) {
-    super(problem.detail)
+    super(problem.detail ?? problem.title)
     this.name = 'ApiError'
     this.status = problem.status
     this.problem = problem
@@ -44,18 +43,25 @@ export class ApiError extends Error {
 function isProblemDetails(body: unknown): body is ProblemDetails {
   if (typeof body !== 'object' || body === null) return false
   return (
-    'status' in body &&
-    typeof body.status === 'number' &&
-    'detail' in body &&
-    typeof body.detail === 'string' &&
-    'errors' in body &&
-    Array.isArray(body.errors)
+    'status' in body && typeof body.status === 'number' && 'title' in body && typeof body.title === 'string'
   )
 }
 
-/** Text to show a user for anything thrown by this module. */
 export function errorMessage(e: unknown): string {
   return e instanceof ApiError ? e.message : 'Could not reach the server.'
+}
+
+/**
+ * First message per field of a validation error, with the field names lower-cased:
+ * the API sends "Title" for a form field and "$.priority" for a bad JSON value.
+ */
+export function getFieldErrors(error: ApiError): Record<string, string> {
+  const fields: Record<string, string> = {}
+  for (const [name, messages] of Object.entries(error.problem.errors ?? {})) {
+    const first = messages[0]
+    if (first !== undefined) fields[name.replace(/^\$\./, '').toLowerCase()] = first
+  }
+  return fields
 }
 
 async function toApiError(response: Response): Promise<ApiError> {
@@ -63,15 +69,9 @@ async function toApiError(response: Response): Promise<ApiError> {
     const body: unknown = await response.json()
     if (isProblemDetails(body)) return new ApiError(body)
   } catch {
-    // The body was not JSON (for example an HTML page from a proxy). Fall through.
+    // not JSON (maybe an HTML error page from a proxy): use the fallback below
   }
-  return new ApiError({
-    type: 'about:blank',
-    title: response.statusText,
-    status: response.status,
-    detail: response.statusText || 'Request failed',
-    errors: [],
-  })
+  return new ApiError({ title: response.statusText || 'Request failed', status: response.status })
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -83,13 +83,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     },
   })
   if (!response.ok) {
-    // A 401 while we hold a token means the token is no longer valid. (A failed
-    // login also returns 401, but then there is no token yet.)
+    // a 401 with a token means it is no longer valid (a failed login has no token yet)
     if (response.status === 401 && authToken !== null) onUnauthorized?.()
     throw await toApiError(response)
   }
   if (response.status === 204) return undefined as T // DELETE has no body
-  // The cast trusts the server to match our types; there is no runtime check.
+  // the cast trusts the server, the response is not checked at runtime
   return (await response.json()) as T
 }
 

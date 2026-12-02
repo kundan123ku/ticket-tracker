@@ -14,11 +14,11 @@ export function TicketListPage({ onLoginClick }: { onLoginClick: () => void }) {
   const { username, sessionExpired, logout } = useAuth()
   const t = useTickets()
   const summary = useSummary()
-  const [busy, setBusy] = useState(false) // a status change or delete is being saved
+  const [busy, setBusy] = useState(false) // a status change or delete is saving
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
 
-  /** Runs one save, disables the controls meanwhile, and shows an error if it fails. */
+  // runs a save with the controls disabled and shows the error if it fails
   async function runAction(action: () => Promise<void>) {
     setBusy(true)
     setNotice(null)
@@ -27,9 +27,9 @@ export function TicketListPage({ onLoginClick }: { onLoginClick: () => void }) {
       await action()
     } catch (e) {
       setActionError(errorMessage(e))
-      t.reload() // the list may be out of date (for example the ticket was already deleted)
+      t.reload() // the list may be out of date, e.g. the ticket was already deleted
     } finally {
-      summary.reload() // counts change after every save, successful or not
+      summary.reload()
       setBusy(false)
     }
   }
@@ -47,7 +47,7 @@ export function TicketListPage({ onLoginClick }: { onLoginClick: () => void }) {
     return runAction(async () => {
       await deleteTicket(ticket.id)
       setNotice(`Ticket #${ticket.id} deleted.`)
-      // Deleting the only ticket on the last page would leave an empty page: step back.
+      // deleting the last ticket of the last page: go back a page
       if (t.data && t.data.items.length === 1 && t.data.page > 1) t.setPage(t.data.page - 1)
       else t.reload()
     })
@@ -114,7 +114,7 @@ export function TicketListPage({ onLoginClick }: { onLoginClick: () => void }) {
         <select
           aria-label="Filter by status"
           value={t.status ?? ''}
-          // find() returns a TicketStatus (or undefined for "All"), so no type cast is needed.
+          // find() gives a TicketStatus (or undefined for "All"), so no cast is needed
           onChange={(e) => t.setStatus(STATUSES.find((s) => s === e.target.value))}
         >
           <option value="">All statuses</option>
@@ -142,7 +142,7 @@ export function TicketListPage({ onLoginClick }: { onLoginClick: () => void }) {
           {t.hasFilters ? 'No tickets match your filters.' : 'No tickets yet.'}
         </p>
       ) : (
-        // While the next page loads, the current one stays visible but dimmed.
+        // keep the old page visible (dimmed) while the next one loads
         <div aria-busy={t.loading} className={t.loading ? 'loading' : undefined}>
           <TicketTable
             tickets={t.data.items}

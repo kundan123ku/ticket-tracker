@@ -12,8 +12,8 @@ interface Props {
   onDelete: (ticket: Ticket) => void
 }
 
-// One markup for both layouts: a table on desktop, stacked cards on mobile (see index.css).
-// data-label is shown next to each value on mobile.
+// Same markup for the table and the mobile cards. On small screens css turns each row into
+// a card and shows data-label next to the value.
 export function TicketTable({ tickets, canEdit, busy, onStatusChange, onDelete }: Props) {
   return (
     <table className="tickets">
@@ -50,7 +50,7 @@ function TicketRow({
   onStatusChange,
   onDelete,
 }: Omit<Props, 'tickets'> & { ticket: Ticket }) {
-  const [confirming, setConfirming] = useState(false) // second step of delete
+  const [confirming, setConfirming] = useState(false) // delete needs a second click
 
   return (
     <tr>
@@ -65,8 +65,7 @@ function TicketRow({
             aria-label={`Status of ticket #${t.id}`}
             value={t.status}
             disabled={busy}
-            // find() returns a TicketStatus, so no type cast is needed.
-            onChange={(e) => {
+              onChange={(e) => {
               const next = STATUSES.find((s) => s === e.target.value)
               if (next) onStatusChange(t, next)
             }}

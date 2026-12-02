@@ -1,7 +1,7 @@
 export type TicketStatus = 'open' | 'in_progress' | 'closed'
 export type TicketPriority = 'low' | 'medium' | 'high'
 
-/** A ticket exactly as the API returns it. Dates are ISO 8601 strings (UTC). */
+/** Dates are ISO strings in UTC. */
 export interface Ticket {
   id: number
   title: string
@@ -12,7 +12,6 @@ export interface Ticket {
   updated_at: string
 }
 
-/** Body of POST /api/tickets. */
 export interface TicketCreate {
   title: string
   description?: string
@@ -20,7 +19,7 @@ export interface TicketCreate {
   priority?: TicketPriority
 }
 
-/** Body of PUT /api/tickets/{id}. A full replacement. */
+/** PUT replaces the whole ticket. */
 export interface TicketUpdate {
   title: string
   description?: string
@@ -41,7 +40,6 @@ export interface Summary {
   by_priority: Record<TicketPriority, number>
 }
 
-/** Query parameters of GET /api/tickets. All optional. */
 export interface TicketListParams {
   status?: TicketStatus
   search?: string
@@ -49,22 +47,14 @@ export interface TicketListParams {
   page_size?: number
 }
 
-/** One field-level problem inside a validation error. */
-export interface FieldError {
-  field: string
-  message: string
-}
-
-/** RFC 7807 error body sent by the API. */
+/** Error body of the API (ASP.NET Core ProblemDetails). */
 export interface ProblemDetails {
-  type: string
   title: string
   status: number
-  detail: string
-  errors: FieldError[]
+  detail?: string
+  errors?: Record<string, string[]> // validation errors only: field name -> messages
 }
 
-/** Response of POST /api/auth/login. */
 export interface AuthToken {
   access_token: string
   token_type: string
