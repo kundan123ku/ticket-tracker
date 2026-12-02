@@ -1,39 +1,37 @@
-# Local development stack: docker compose up --build
-#   frontend  http://localhost:8080
-#   API docs  http://localhost:8000/docs
-# Before the first run: cp .env.example .env  (it holds the demo login settings).
-# The default database password below is for local use only. Override it with an
-# environment variable or the .env file: POSTGRES_PASSWORD=...
+# Start everything:  cp .env.example .env  &&  docker compose up --build
+#   frontend   http://localhost:8080
+#   API docs   http://localhost:8000/swagger
+#
+# The SQL Server password below is a default for local use only; set MSSQL_SA_PASSWORD
+# in .env to change it. On Apple Silicon the SQL Server image runs through emulation.
 services:
   db:
-    image: postgres:17-alpine
+    image: mcr.microsoft.com/mssql/server:2022-latest
     environment:
-      POSTGRES_USER: tickets
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tickets}
-      POSTGRES_DB: tickets
+      ACCEPT_EULA: "Y"
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-Tickets_Dev_123}
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - sqldata:/var/opt/mssql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U tickets -d tickets"]
-      interval: 3s
-      timeout: 3s
-      retries: 10
-    # No "ports": the database is only reachable from the other containers,
-    # so it cannot clash with a Postgres already running on your machine.
+      test: /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$$MSSQL_SA_PASSWORD" -Q "SELECT 1" || exit 1
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    # No "ports": only the other containers can reach the database.
 
   api:
     build: ./backend
     environment:
-      DATABASE_URL: postgresql+asyncpg://tickets:${POSTGRES_PASSWORD:-tickets}@db:5432/tickets
-      CORS_ORIGINS: '["http://localhost:8080"]' # where the browser loads the frontend from
-      # Login settings come from .env. Compose stops with the message if one is missing.
-      AUTH_USERNAME: ${AUTH_USERNAME:?Copy .env.example to .env first}
-      AUTH_PASSWORD_HASH: ${AUTH_PASSWORD_HASH:?Copy .env.example to .env first}
-      JWT_SECRET: ${JWT_SECRET:?Copy .env.example to .env first}
-      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
+      ConnectionStrings__Default: Server=db;Database=TicketTracker;User Id=sa;Password=${MSSQL_SA_PASSWORD:-Tickets_Dev_123};TrustServerCertificate=True
+      Database__MigrateOnStart: "true" # create/update the tables when the API starts
+      Cors__Origins__0: http://localhost:8080
+      Auth__Username: ${AUTH_USERNAME:?Copy .env.example to .env first}
+      Auth__PasswordHash: ${AUTH_PASSWORD_HASH:?Copy .env.example to .env first}
+      Jwt__Secret: ${JWT_SECRET:?Copy .env.example to .env first}
     depends_on:
       db:
-        condition: service_healthy # wait until Postgres accepts connections
+        condition: service_healthy
     ports:
       - "8000:8000"
 
@@ -48,4 +46,4 @@ services:
       - "8080:80"
 
 volumes:
-  pgdata:
+  sqldata:
