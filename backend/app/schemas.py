@@ -1,12 +1,39 @@
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from app.models import TicketPriority, TicketStatus
 
+# Whitespace is trimmed first, then the length is checked,
+# so "   " is rejected as empty.
+Title = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
 
-class TicketRead(BaseModel):
-    """What the API returns for a ticket."""
+
+class TicketCreate(BaseModel):
+    """Body of POST. New tickets always start as "open"."""
+
+    # Unknown fields (e.g. created_at, id) are rejected instead of silently ignored.
+    model_config = ConfigDict(extra="forbid")
+
+    title: Title
+    description: str = ""
+    priority: TicketPriority = TicketPriority.MEDIUM
+
+
+class TicketUpdate(BaseModel):
+    """Body of PUT. A full replacement: omitted description resets to empty."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: Title
+    description: str = ""
+    status: TicketStatus
+    priority: TicketPriority
+
+
+class TicketOut(BaseModel):
+    """What the API returns. Built from the ORM object, never the ORM object itself."""
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 
+from app.errors import register_error_handlers
 from app.routers import tickets
 
 app = FastAPI(
@@ -8,7 +9,8 @@ app = FastAPI(
     version="0.1.0",
 )
 
-app.include_router(tickets.router)
+register_error_handlers(app)
+app.include_router(tickets.router, prefix="/api")
 
 
 @app.get("/health", tags=["meta"])
