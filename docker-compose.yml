@@ -1,8 +1,9 @@
 # Local development stack: docker compose up --build
 #   frontend  http://localhost:8080
 #   API docs  http://localhost:8000/docs
-# The default password below is for local use only. Override it with an environment
-# variable or a .env file next to this file: POSTGRES_PASSWORD=...
+# Before the first run: cp .env.example .env  (it holds the demo login settings).
+# The default database password below is for local use only. Override it with an
+# environment variable or the .env file: POSTGRES_PASSWORD=...
 services:
   db:
     image: postgres:17-alpine
@@ -25,6 +26,11 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://tickets:${POSTGRES_PASSWORD:-tickets}@db:5432/tickets
       CORS_ORIGINS: '["http://localhost:8080"]' # where the browser loads the frontend from
+      # Login settings come from .env. Compose stops with the message if one is missing.
+      AUTH_USERNAME: ${AUTH_USERNAME:?Copy .env.example to .env first}
+      AUTH_PASSWORD_HASH: ${AUTH_PASSWORD_HASH:?Copy .env.example to .env first}
+      JWT_SECRET: ${JWT_SECRET:?Copy .env.example to .env first}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
     depends_on:
       db:
         condition: service_healthy # wait until Postgres accepts connections

@@ -1,4 +1,5 @@
 import type {
+  AuthToken,
   PagedResult,
   ProblemDetails,
   Summary,
@@ -11,6 +12,20 @@ import type {
 const API_URL = import.meta.env.VITE_API_URL
 if (!API_URL) {
   throw new Error('VITE_API_URL is not set. Copy .env.example to .env.')
+}
+
+// The login token lives only in this variable (memory): never in localStorage or a cookie.
+// A page reload therefore logs you out. That is a deliberate trade-off, see the README.
+let authToken: string | null = null
+let onUnauthorized: (() => void) | null = null
+
+export function setAuthToken(token: string | null): void {
+  authToken = token
+}
+
+/** Called when the server rejects a token we were sending (for example, it expired). */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler
 }
 
 /** Thrown for every non-2xx response. Carries the parsed problem body. */
@@ -62,9 +77,17 @@ async function toApiError(response: Response): Promise<ApiError> {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(authToken !== null && { Authorization: `Bearer ${authToken}` }),
+    },
   })
-  if (!response.ok) throw await toApiError(response)
+  if (!response.ok) {
+    // A 401 while we hold a token means the token is no longer valid. (A failed
+    // login also returns 401, but then there is no token yet.)
+    if (response.status === 401 && authToken !== null) onUnauthorized?.()
+    throw await toApiError(response)
+  }
   if (response.status === 204) return undefined as T // DELETE has no body
   // The cast trusts the server to match our types; there is no runtime check.
   return (await response.json()) as T
@@ -101,4 +124,8 @@ export function updateTicket(id: number, data: TicketUpdate): Promise<Ticket> {
 
 export function deleteTicket(id: number): Promise<void> {
   return request(`/api/tickets/${id}`, { method: 'DELETE' })
+}
+
+export function login(username: string, password: string): Promise<AuthToken> {
+  return request('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) })
 }

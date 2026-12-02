@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import get_current_user
 from app.database import get_session
 from app.models import Ticket, TicketPriority, TicketStatus
 from app.schemas import TicketCreate, TicketOut, TicketPage, TicketSummary, TicketUpdate
@@ -30,7 +31,14 @@ async def get_ticket_or_404(ticket_id: int, service: Service) -> Ticket:
 FoundTicket = Annotated[Ticket, Depends(get_ticket_or_404)]
 
 
-@router.post("", response_model=TicketOut, status_code=status.HTTP_201_CREATED)
+# Reads are public. The three write routes require a valid token; this check runs
+# first, so a missing token gives 401 even if the body or the id is also wrong.
+require_login = [Depends(get_current_user)]
+
+
+@router.post(
+    "", response_model=TicketOut, status_code=status.HTTP_201_CREATED, dependencies=require_login
+)
 async def create_ticket(
     data: TicketCreate, request: Request, response: Response, service: Service
 ) -> Ticket:
@@ -71,11 +79,13 @@ async def get_ticket(ticket: FoundTicket) -> Ticket:
     return ticket
 
 
-@router.put("/{ticket_id}", response_model=TicketOut)
+@router.put("/{ticket_id}", response_model=TicketOut, dependencies=require_login)
 async def update_ticket(data: TicketUpdate, ticket: FoundTicket, service: Service) -> Ticket:
     return await service.update(ticket, data)
 
 
-@router.delete("/{ticket_id}", status_code=status.HTTP_204_NO_CONTENT)
+@router.delete(
+    "/{ticket_id}", status_code=status.HTTP_204_NO_CONTENT, dependencies=require_login
+)
 async def delete_ticket(ticket: FoundTicket, service: Service) -> None:
     await service.delete(ticket)

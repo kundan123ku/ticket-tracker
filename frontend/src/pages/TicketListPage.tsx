@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { deleteTicket, errorMessage, updateTicket } from '../api/ticketsApi'
+import { useAuth } from '../auth/useAuth'
 import { CreateTicketForm } from '../components/CreateTicketForm'
 import { Pagination } from '../components/Pagination'
 import { SummaryPanel } from '../components/SummaryPanel'
@@ -9,7 +10,8 @@ import { useTickets } from '../hooks/useTickets'
 import { STATUSES, STATUS_LABELS } from '../labels'
 import type { Ticket, TicketStatus } from '../types'
 
-export function TicketListPage() {
+export function TicketListPage({ onLoginClick }: { onLoginClick: () => void }) {
+  const { username, sessionExpired, logout } = useAuth()
   const t = useTickets()
   const summary = useSummary()
   const [busy, setBusy] = useState(false) // a status change or delete is being saved
@@ -53,18 +55,42 @@ export function TicketListPage() {
 
   return (
     <main>
-      <h1>Tickets</h1>
+      <header className="page-header">
+        <h1>Tickets</h1>
+        {username === null ? (
+          <button type="button" onClick={onLoginClick}>
+            Log in
+          </button>
+        ) : (
+          <div className="user">
+            <span>Signed in as {username}</span>
+            <button type="button" onClick={logout}>
+              Log out
+            </button>
+          </div>
+        )}
+      </header>
 
       <SummaryPanel summary={summary.data} error={summary.error} onRetry={summary.reload} />
 
-      <CreateTicketForm
-        onCreated={(ticket) => {
-          setActionError(null)
-          setNotice(`Ticket #${ticket.id} created.`)
-          t.reload()
-          summary.reload()
-        }}
-      />
+      {sessionExpired && (
+        <p className="message error" role="alert">
+          Your session expired. Log in again to make changes.
+        </p>
+      )}
+
+      {username === null ? (
+        <p className="read-only-hint">You are viewing tickets read-only. Log in to create, edit or delete them.</p>
+      ) : (
+        <CreateTicketForm
+          onCreated={(ticket) => {
+            setActionError(null)
+            setNotice(`Ticket #${ticket.id} created.`)
+            t.reload()
+            summary.reload()
+          }}
+        />
+      )}
 
       {notice && (
         <p className="notice" role="status">
@@ -118,7 +144,12 @@ export function TicketListPage() {
       ) : (
         // While the next page loads, the current one stays visible but dimmed.
         <div aria-busy={t.loading} className={t.loading ? 'loading' : undefined}>
-          <TicketTable tickets={t.data.items} busy={busy} onStatusChange={changeStatus} onDelete={remove} />
+          <TicketTable
+            tickets={t.data.items}
+            canEdit={username !== null}
+            busy={busy} onStatusChange={changeStatus}
+            onDelete={remove}
+          />
           <Pagination
             page={t.data.page}
             totalPages={t.data.total_pages}

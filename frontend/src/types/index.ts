@@ -63,3 +63,9 @@ export interface ProblemDetails {
   detail: string
   errors: FieldError[]
 }
+
+/** Response of POST /api/auth/login. */
+export interface AuthToken {
+  access_token: string
+  token_type: string
+}

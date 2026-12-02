@@ -2,6 +2,7 @@ import os
 from collections.abc import AsyncIterator
 
 import pytest
+from argon2 import PasswordHasher
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
@@ -17,13 +18,21 @@ if not TEST_DATABASE_URL.rsplit("/", 1)[-1].endswith("_test"):
 # forgot to override the session, it would still hit the test database.
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 
+# The demo user for tests. Only the hash is configured, exactly like in production.
+TEST_USERNAME = "tester"
+TEST_PASSWORD = "test-password"
+os.environ["AUTH_USERNAME"] = TEST_USERNAME
+os.environ["AUTH_PASSWORD_HASH"] = PasswordHasher().hash(TEST_PASSWORD)
+os.environ["JWT_SECRET"] = "test-secret-that-is-long-enough-0123456789"
+
+from app.auth import create_access_token  # noqa: E402
 from app.database import Base, get_session  # noqa: E402
 from app.main import app  # noqa: E402
 
 
 @pytest.fixture
-async def client() -> AsyncIterator[AsyncClient]:
-    """Fresh empty tables and an HTTP client wired to them, for every test."""
+async def anon_client() -> AsyncIterator[AsyncClient]:
+    """Fresh empty tables and an HTTP client wired to them, with no login."""
     # NullPool: no connection is reused across event loops (each test has its own).
     engine = create_async_engine(TEST_DATABASE_URL, poolclass=NullPool)
     async with engine.begin() as conn:
@@ -44,3 +53,10 @@ async def client() -> AsyncIterator[AsyncClient]:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
     await engine.dispose()
+
+
+@pytest.fixture
+def client(anon_client: AsyncClient) -> AsyncClient:
+    """The same client, but logged in: most tests are about tickets, not about login."""
+    anon_client.headers["Authorization"] = f"Bearer {create_access_token(TEST_USERNAME)}"
+    return anon_client

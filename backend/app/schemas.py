@@ -62,3 +62,13 @@ class TicketSummary(BaseModel):
 
     by_status: dict[TicketStatus, int]
     by_priority: dict[TicketPriority, int]
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
