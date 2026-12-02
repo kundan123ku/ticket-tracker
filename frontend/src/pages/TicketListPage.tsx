@@ -2,13 +2,16 @@ import { useState } from 'react'
 import { deleteTicket, errorMessage, updateTicket } from '../api/ticketsApi'
 import { CreateTicketForm } from '../components/CreateTicketForm'
 import { Pagination } from '../components/Pagination'
+import { SummaryPanel } from '../components/SummaryPanel'
 import { TicketTable } from '../components/TicketTable'
+import { useSummary } from '../hooks/useSummary'
 import { useTickets } from '../hooks/useTickets'
 import { STATUSES, STATUS_LABELS } from '../labels'
 import type { Ticket, TicketStatus } from '../types'
 
 export function TicketListPage() {
   const t = useTickets()
+  const summary = useSummary()
   const [busy, setBusy] = useState(false) // a status change or delete is being saved
   const [notice, setNotice] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -24,6 +27,7 @@ export function TicketListPage() {
       setActionError(errorMessage(e))
       t.reload() // the list may be out of date (for example the ticket was already deleted)
     } finally {
+      summary.reload() // counts change after every save, successful or not
       setBusy(false)
     }
   }
@@ -51,11 +55,14 @@ export function TicketListPage() {
     <main>
       <h1>Tickets</h1>
 
+      <SummaryPanel summary={summary.data} error={summary.error} onRetry={summary.reload} />
+
       <CreateTicketForm
         onCreated={(ticket) => {
           setActionError(null)
           setNotice(`Ticket #${ticket.id} created.`)
           t.reload()
+          summary.reload()
         }}
       />
 
