@@ -31,10 +31,14 @@ public class ErrorHandlingTests : ApiTestBase
             builder.ConfigureServices(services => services.AddScoped<ITicketService, BrokenTicketService>()));
         using var client = factory.CreateClient();
 
-        var response = await client.GetAsync(Tickets);
+        var request = new HttpRequestMessage(HttpMethod.Get, Tickets);
+        request.Headers.Add("Origin", "http://localhost:5173");
+        var response = await client.SendAsync(request);
 
         await AssertProblem(response, 500);
         Assert.DoesNotContain("secret internal detail", await response.Content.ReadAsStringAsync());
+        // The browser may read the error, so the CORS header must be there on a 500 too.
+        Assert.True(response.Headers.Contains("Access-Control-Allow-Origin"));
     }
 
     [Fact]

@@ -1,60 +1,310 @@
-# Review
+# Part 2: Code review
 
-A final check of the finished project: what was verified, what was found and fixed, and what is still missing.
+I reviewed both samples the way I would in a pull request: the problems are ranked by severity, each one says why it matters, and the fix is shown at the end of each section.
 
-## How it was checked
+- [Sample 1: C# `OrdersController`](#sample-1-c-orderscontroller)
+- [Sample 2: SQL report query](#sample-2-sql-server-report-query)
+- [Bonus: LLM suggestions for new tickets](#bonus-llm-priority-and-summary-for-new-tickets)
 
-From a **fresh `git clone`**, following the README steps in order:
+---
 
-- `pip install -r requirements.txt`, then `alembic upgrade head` on an empty database, `alembic check`, and a downgrade to base and back up
-- `pytest`: **32 tests pass**
-- `mypy --strict` on `app/` and `tests/`: no issues. `ruff` (errors, imports, bugbear, pyupgrade): no issues
-- `npm ci`, `npm run lint`, `npm run build` (TypeScript strict): no errors; no `any`, `@ts-ignore` or lint-disable comments in `src/`
-- The API and the frontend running together, driven by a real browser (headless Chromium): 18 end-to-end checks passed with no console errors
-- The SQL the API sends was read from the logs (see "DB-side summary" below)
+## Sample 1: C# `OrdersController`
 
-## Requirements
+**Overall:** I would not merge this. It has an SQL injection, a production `sa` password in the source, and a `Create` method that tells the client "OK" even when saving failed. The rest is mostly resource leaks and slow code.
 
-| Requirement | Status | How it was verified |
+### Problems, most severe first
+
+**Critical**
+
+| # | Problem | Why it matters |
 | --- | --- | --- |
-| CRUD | Done | `POST`, `GET` list, `GET` by id, `PUT`, `DELETE` under `/api/tickets`; tests, and create / change status / delete in the browser. `POST`/`PUT`/`DELETE` also need a login (step 10). |
-| Filter | Done | `status` query parameter; test, and the dropdown in the browser |
-| Search | Done | Case-insensitive title match (`ILIKE`, `%` and `_` escaped); test, and the debounced search box (one request per pause) |
-| Pagination | Done | `page`, `page_size` (max 100); response has `total_count` and `total_pages`; test, and the pager in the browser |
-| Problem-style errors | Done | RFC 7807 body with `application/problem+json` for 400, 401, 404, 405 and unexpected 500; tests |
-| Migrations | Done | Two Alembic migrations; upgrade, downgrade, upgrade again, and `alembic check` pass; CI repeats the check |
-| DB-side summary | Done | `GET /api/tickets/summary` runs two `SELECT ... GROUP BY` queries. The list runs one `COUNT(*)` and one `SELECT ... WHERE ... ORDER BY ... LIMIT ... OFFSET`. No ticket rows are loaded to compute counts. |
-| 3+ tests | Done | 32 test cases, including the required ones: create, empty and over-long title, 404, status filter, search, summary counts |
-| Swagger | Done | `/docs` renders in a browser with the title, all endpoints and an Authorize button |
-| Typed frontend | Done | TypeScript `strict` (set explicitly), typed API layer and `ApiError`, no `any` |
-| Loading / error states | Done | List and summary each have loading, empty (list) and error states with retry; checked in the browser |
-| Responsive layout | Done | No horizontal scroll at 360, 768 and 1440 px; rows become cards on narrow screens |
+| 1 | **SQL injection.** `customer` is pasted into the SQL text: `"... CustomerName = '" + customer + "'"`. | Anyone can send `' OR 1=1 --` to read every order, or `'; DROP TABLE Orders; --` to destroy data. This is the most dangerous line in the file. |
+| 2 | **Hard-coded production credentials.** Server name, the `sa` user and its password are in the source code. | Everyone with repo access (and every copy of the repo) has full control of the production database. The password must be treated as leaked and rotated. `sa` should never be used by an application. |
+| 3 | **`catch (Exception) { return Ok(); }`** in `Create`. | If saving fails for any reason (database down, constraint error, bug), the client is told it worked. Orders are lost without anyone noticing, and nothing is logged, so the cause can never be found. |
+| 4 | **No authentication or authorization.** There is no `[Authorize]`. | Anyone on the internet can read any customer's orders (personal data) and create orders. |
 
-## Bugs found in the final check, and fixed
+**High**
 
-1. **Tests ignored `TEST_DATABASE_URL` set in `.env`.** The README and `.env.example` said to put it there, but only the real environment was read, so `pytest` fell back to a default address and failed on a fresh setup (23 of 24 tests errored). The tests now read `backend/.env` too (the environment still wins).
-2. **A ticket id above 2,147,483,647 returned a plain-text `500`** (GET, PUT, DELETE), because the id column is a 32-bit integer. Ids must now be 1 to 2147483647, otherwise `400`.
-3. **A huge `page` number returned `500`** (the offset overflowed). `page` is now limited to 1,000,000.
-4. **The null character (`\u0000`) in a title, description or search text returned `500`**, because PostgreSQL cannot store it. It is now rejected with `400` and the field name.
-5. **A login with a non-ASCII username returned `500`.** `secrets.compare_digest` does not accept non-ASCII `str`. The comparison now uses bytes.
-6. **Unexpected errors were plain text, not problem responses.** They now return a generic `application/problem+json` 500 that never includes internal details.
-7. **Typing and style:** `mypy --strict` reported two errors (a wrongly typed variable and a `Mapping` passed where a `dict` was expected) and ruff reported a missing exception chain. All fixed.
+| # | Problem | Why it matters |
+| --- | --- | --- |
+| 5 | **Over-posting.** `Create(Order order)` binds the database entity straight from the request, with no validation. | The caller can set any property (`Id`, `Total`, `Tax`, ...) and send nonsense such as a negative total or an empty customer. |
+| 6 | **Unbounded result and `SELECT *`.** There is no paging and every column is read. | A customer with many orders returns a huge response and loads columns that are never used. This is a slow endpoint and an easy way to take the server down. |
+| 7 | **Blocking on async code: `.GetStringAsync(...).Result`**, inside a loop. | Each call blocks a thread-pool thread while it waits. Under load the pool is exhausted and the whole API stalls; in some environments it can deadlock. |
+| 8 | **One HTTP call per order, one after another (N+1).** | 200 orders means 200 sequential round trips. Latency grows with the number of orders, and the tax service is hit hard. |
+| 9 | **`new HttpClient()` for every call.** | Each instance opens its own sockets, which are not released immediately, so the server can run out of ports. It also ignores DNS changes. Use `IHttpClientFactory`. |
+| 10 | **`SqlConnection`, `SqlCommand` and `SqlDataReader` are never disposed or closed.** | Connections are never returned to the pool. After enough requests the pool is empty and every request fails with a timeout. |
+| 11 | **`new ShopDbContext()` as a field.** | It is never disposed, it hides where the connection string comes from, and it cannot be replaced in tests. The context should be injected (dependency injection owns its lifetime). |
+| 12 | **No handling for the tax call and the parsing.** `decimal.Parse(rate)` uses the server's culture and throws on anything unexpected. | A slow or failing tax service, or a body like `"n/a"`, turns the whole search into a 500. On a server with a comma-decimal culture, `"0.08"` is read wrongly. There is no timeout, retry or fallback. |
 
-Each of bugs 2 to 6 has a regression test (`tests/test_robustness.py`) that was run and seen failing before the fix.
+**Medium**
 
-An earlier step also fixed a related startup bug: copying `.env.example` to `.env` crashed the app, because the settings class rejected unrelated keys in the file.
+| # | Problem | Why it matters |
+| --- | --- | --- |
+| 13 | **Two data-access styles in one class** (raw ADO.NET in `Search`, EF Core in `Create`), and all the logic lives in the controller. | Harder to read and test; fixes have to be made twice. Controllers should translate HTTP; a service or `DbContext` should do the work. |
+| 14 | **The database entity `Order` is returned directly from the API.** | The public contract is tied to the table design, and internal fields leak. Use a response DTO. |
+| 15 | **Synchronous database calls** (`ExecuteReader`, `SaveChanges`). | They block threads for the whole query. Use the async versions. |
+| 16 | **`Create` returns a bare `200 OK`.** | A create should return `201 Created` with a `Location` header and the created order, so the client learns the new id. |
+| 17 | **`customer` is not validated.** | `null` or very long values go straight into the query. Customer names also end up in URLs and therefore in access logs, which is personal data. |
+| 18 | **No logging and no `CancellationToken`.** | Failures leave no trace, and work continues after the client has gone away. |
 
-## Known gaps
+**Low**
 
-Things that are not done or not verified:
+| # | Problem | Why it matters |
+| --- | --- | --- |
+| 19 | **Manual mapping by column name with casts**: `(int)reader["Id"]`. | Breaks with `DBNull` or a changed column type, and silently ignores new columns. Let EF Core map, or project with `Select`. |
+| 20 | **`CustomerName = ...` probably has no index.** | A full table scan per search on a big table. Add an index on `CustomerName` and check the plan. |
+| 21 | **Tax is recalculated through a remote call on every search.** | It is a design smell: the amount should be calculated once when the order is created and stored with it (it also makes old orders stable if rates change). |
 
-- **Docker and GitHub Actions were never run.** Neither was available while building. The pieces they contain were run by hand (the container start command on an empty database, the CI steps, `npm ci` and the build), and the YAML parses, but `docker compose up` and the workflow have not been executed. Compose passes the password hash through the root `.env` in single quotes; that part is untested.
-- **Python 3.12 was not run locally.** The code was tested on Python 3.13.0. Nothing in it needs 3.13, and the CI uses 3.12, so the first real 3.12 run will be there.
-- **No frontend tests in the repo.** The UI was checked by hand in a browser, but those scripts are not committed.
-- **A `500` has no CORS headers**, so a browser app shows "Could not reach the server" instead of the problem message. (Starlette sends it from outside the CORS layer.)
-- **Login limits:** one demo user, no rate limiting, and the server cannot revoke a token before it expires. The token is kept in memory, so reloading the page logs you out.
-- **The description has no length limit**, so a very large body is accepted.
-- **`PUT` with unchanged values does not change `updated_at`** (SQLAlchemy skips the empty update).
-- **Swagger UI** loads its scripts from a CDN, so `/docs` needs internet access.
+### Rewritten version
 
-More ideas are listed in the README under "What I would improve with more time".
+What changed: injected `DbContext` and typed `HttpClient`, EF Core LINQ (so the value is always a parameter), DTOs with validation, `[Authorize]`, paging, async with cancellation, bounded parallel tax calls with a timeout and a safe fallback, `201 Created`, and no swallowed exceptions (they reach the global error handler, which logs them and returns a `500` ProblemDetails). Connection strings come from configuration.
+
+```csharp
+// Orders/Order.cs
+using System.ComponentModel.DataAnnotations;
+
+namespace Shop.Orders;
+
+public class Order
+{
+    public int Id { get; set; }
+    public string CustomerName { get; set; } = "";
+    public decimal Total { get; set; }
+}
+
+// What the API accepts and returns, instead of the database entity.
+public class CreateOrderRequest
+{
+    [Required, StringLength(200)]
+    public string CustomerName { get; set; } = "";
+
+    [Range(0.01, 1_000_000)]
+    public decimal Total { get; set; }
+}
+
+// Tax is null when the tax service could not be reached.
+public record OrderDto(int Id, string CustomerName, decimal Total, decimal? Tax);
+```
+
+```csharp
+// Orders/OrdersController.cs
+using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace Shop.Orders;
+
+[ApiController]
+[Authorize]
+[Route("api/orders")]
+public class OrdersController(ShopDbContext db, ITaxClient taxClient) : ControllerBase
+{
+    [HttpGet("search")]
+    public async Task<ActionResult<IReadOnlyList<OrderDto>>> Search(
+        [Required, StringLength(200)] string customer,
+        [Range(1, 200)] int pageSize = 50,
+        CancellationToken ct = default)
+    {
+        // EF Core sends "customer" as a SQL parameter, so it cannot change the query.
+        var orders = await db.Orders
+            .AsNoTracking()
+            .Where(o => o.CustomerName == customer)
+            .OrderBy(o => o.Id)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        var taxes = await taxClient.GetTaxesAsync(orders.Select(o => o.Id), ct);
+
+        return orders
+            .Select(o => new OrderDto(o.Id, o.CustomerName, o.Total, taxes.GetValueOrDefault(o.Id)))
+            .ToList();
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<ActionResult<OrderDto>> GetById(int id, CancellationToken ct)
+    {
+        var order = await db.Orders.AsNoTracking().FirstOrDefaultAsync(o => o.Id == id, ct);
+        return order is null ? NotFound() : new OrderDto(order.Id, order.CustomerName, order.Total, null);
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<OrderDto>> Create(CreateOrderRequest request, CancellationToken ct)
+    {
+        var order = new Order { CustomerName = request.CustomerName, Total = request.Total };
+        db.Orders.Add(order);
+
+        // No try/catch: if saving fails, the exception reaches the global handler,
+        // which logs it and returns a 500. The client is never told "OK" by mistake.
+        await db.SaveChangesAsync(ct);
+
+        var dto = new OrderDto(order.Id, order.CustomerName, order.Total, null);
+        return CreatedAtAction(nameof(GetById), new { id = order.Id }, dto);
+    }
+}
+
+public class ShopDbContext(DbContextOptions<ShopDbContext> options) : DbContext(options)
+{
+    public DbSet<Order> Orders => Set<Order>();
+}
+```
+
+```csharp
+// Orders/TaxClient.cs
+using System.Collections.Concurrent;
+using System.Globalization;
+
+namespace Shop.Orders;
+
+public interface ITaxClient
+{
+    Task<IReadOnlyDictionary<int, decimal>> GetTaxesAsync(IEnumerable<int> orderIds, CancellationToken ct);
+}
+
+// A typed client: HttpClient comes from IHttpClientFactory, so sockets are reused.
+public class TaxClient(HttpClient http, ILogger<TaxClient> logger) : ITaxClient
+{
+    public async Task<IReadOnlyDictionary<int, decimal>> GetTaxesAsync(
+        IEnumerable<int> orderIds, CancellationToken ct)
+    {
+        var taxes = new ConcurrentDictionary<int, decimal>();
+
+        // At most 5 calls at a time: faster than one by one, but kind to the tax service.
+        var options = new ParallelOptions { MaxDegreeOfParallelism = 5, CancellationToken = ct };
+        await Parallel.ForEachAsync(orderIds, options, async (id, token) =>
+        {
+            try
+            {
+                var text = await http.GetStringAsync($"tax/{id}", token);
+                if (decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var rate))
+                {
+                    taxes[id] = rate;
+                }
+                else
+                {
+                    logger.LogWarning("Unexpected tax answer for order {OrderId}", id);
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            {
+                // The tax service being down should not break the search: the tax stays empty.
+                logger.LogWarning(ex, "Tax lookup failed for order {OrderId}", id);
+            }
+        });
+
+        return taxes;
+    }
+}
+```
+
+```csharp
+// Program.cs (the relevant lines)
+builder.Services.AddDbContext<ShopDbContext>(options =>
+    options.UseSqlServer(builder.Configuration.GetConnectionString("Shop"))); // from user-secrets / env / Key Vault
+
+builder.Services.AddHttpClient<ITaxClient, TaxClient>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["TaxApi:BaseUrl"]!);
+    client.Timeout = TimeSpan.FromSeconds(3);
+});
+
+builder.Services.AddProblemDetails();
+// ...
+app.UseExceptionHandler(); // unexpected errors: logged, then a ProblemDetails 500
+```
+
+Not shown, but I would also do these: rotate the leaked `sa` password and give the app its own least-privilege SQL login; add an index on `Orders(CustomerName)`; store the tax when the order is created so `Search` needs no remote calls at all; and add a retry/circuit-breaker policy to the tax client (for example `AddStandardResilienceHandler`).
+
+---
+
+## Sample 2: SQL Server report query
+
+```sql
+SELECT *
+FROM Orders o, Customers c
+WHERE o.CustomerId = c.Id
+  AND YEAR(o.OrderDate) = 2025
+  AND c.Name LIKE '%' + @name + '%'
+  AND o.Id NOT IN (SELECT OrderId FROM Refunds)
+ORDER BY o.OrderDate DESC;
+```
+
+### Problems, most severe first
+
+| # | Problem | Why it matters |
+| --- | --- | --- |
+| 1 | **`NOT IN (SELECT OrderId FROM Refunds)` and NULL.** If a single `Refunds.OrderId` is `NULL`, `NOT IN` is never true. | The query then returns **no rows at all**, silently. This is a correctness bug, not only a speed problem. `NOT EXISTS` does not have this trap, and it also lets SQL Server use a clean anti-join. |
+| 2 | **`YEAR(o.OrderDate) = 2025`** applies a function to the column. | The predicate is not sargable: SQL Server cannot seek an index on `OrderDate` and has to scan all 20 million rows and compute `YEAR` for each. Use a date range: `>= '2025-01-01' AND < '2026-01-01'`. |
+| 3 | **`LIKE '%' + @name + '%'`** starts with a wildcard. | No ordinary index can seek on it, so `Customers` is scanned. Also, a `%` or `_` typed by the user acts as a wildcard, and if `@name` is `varchar` while `Name` is `nvarchar` there is an implicit conversion on top. |
+| 4 | **No limit or paging.** | A report that can return hundreds of thousands of rows has to sort all of them first (often spilling to tempdb) and send them all to the page. A page needs only 20 to 100 rows. |
+| 5 | **`SELECT *` over two tables.** | It reads every column of both tables, so no narrow index can cover the query and every row needs a lookup into the table. `Id` also appears twice, which breaks clients that read columns by name. |
+| 6 | **`ORDER BY o.OrderDate DESC` alone is not deterministic.** | Rows with the same date can appear in a different order on each run, so paging can repeat or skip rows. Add a tie-breaker (`o.Id`). |
+| 7 | **Old comma join** (`FROM Orders o, Customers c WHERE ...`). | It works, but if the join condition is forgotten the result is a cross join of 20 million rows. Explicit `INNER JOIN` is clearer and safer. |
+| 8 | **The year is hard-coded**, and **tables are not schema-qualified.** | The report cannot be reused for 2026, and `dbo.` avoids name-resolution surprises and plan-cache duplicates. |
+| 9 | **Parameter sniffing risk.** | `@name` varies a lot in selectivity (`'a'` matches most customers, `'Zorn'` almost none), so one cached plan can be bad for the other. |
+
+### Rewritten query
+
+```sql
+-- @name is the search text with \, %, _ and [ escaped by the caller.
+DECLARE @name     nvarchar(100) = N'smith';
+DECLARE @From     date = '2025-01-01';
+DECLARE @To       date = '2026-01-01';          -- exclusive upper bound
+DECLARE @Offset   int  = 0;
+DECLARE @PageSize int  = 50;
+
+SELECT o.Id,
+       o.OrderDate,
+       o.Total,
+       c.Id   AS CustomerId,
+       c.Name AS CustomerName
+FROM dbo.Orders AS o
+INNER JOIN dbo.Customers AS c ON c.Id = o.CustomerId
+WHERE o.OrderDate >= @From
+  AND o.OrderDate <  @To
+  AND c.Name LIKE N'%' + @name + N'%' ESCAPE N'\'
+  AND NOT EXISTS (SELECT 1 FROM dbo.Refunds AS r WHERE r.OrderId = o.Id)
+ORDER BY o.OrderDate DESC, o.Id DESC
+OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY
+OPTION (RECOMPILE);   -- the plan depends a lot on @name, so do not reuse one plan for all values
+```
+
+For very deep pages, `OFFSET` gets slower the further it goes. A keyset version is better there: remember the last row's `(OrderDate, Id)` and add
+`AND (o.OrderDate < @LastDate OR (o.OrderDate = @LastDate AND o.Id < @LastId))` instead of `OFFSET`.
+
+### Indexes I would consider
+
+```sql
+-- Walk the 2025 range already in the right order, so TOP/FETCH can stop early,
+-- and filter on CustomerId without going back to the table.
+CREATE INDEX IX_Orders_OrderDate_Id
+    ON dbo.Orders (OrderDate DESC, Id DESC)
+    INCLUDE (CustomerId, Total);
+
+-- Better when only a few customers match the search text: jump straight to their orders.
+CREATE INDEX IX_Orders_CustomerId_OrderDate
+    ON dbo.Orders (CustomerId, OrderDate DESC)
+    INCLUDE (Total);
+
+-- Lets NOT EXISTS find a refund for an order with a single seek.
+CREATE INDEX IX_Refunds_OrderId
+    ON dbo.Refunds (OrderId);
+```
+
+- **`Customers.Name`:** a normal index cannot help `LIKE '%text%'`. If searching inside names is really needed, I would use a **full-text index** (`CONTAINS`, word or prefix based) or a small search table of name fragments. If "starts with" is enough, `LIKE @name + N'%'` can use a plain index on `Name`.
+- **Which ones to keep:** I would not create all of them blindly. Every index slows down writes on a 20-million-row table. I would look at the actual execution plan and `SET STATISTICS IO ON` before and after, then keep the ones the optimizer really uses. The two `Orders` indexes serve different cases (selective name vs. broad name), so usually one wins.
+- **Also:** make sure `Refunds.OrderId` is `NOT NULL` (and has a foreign key) so the data cannot hit problem 1 again, and keep statistics up to date.
+
+I could not run these queries here (no SQL Server was available); I only checked that the T-SQL is syntactically valid. The index choices should be confirmed with real execution plans on realistic data.
+
+---
+
+## Bonus: LLM priority and summary for new tickets
+
+1. **Where:** in the backend, never in the browser, so the API key stays secret. After a ticket is saved I return `201` right away and a background worker (queue plus `IHostedService`) calls the LLM; the ticket then gets `suggested_priority` and `summary` fields.
+2. **Prompt:** a fixed system message ("you triage support tickets"), the allowed priorities (`low`, `medium`, `high`) with a short definition of each, two or three examples, and the ticket text inside clear delimiters, marked as data to analyse and never as instructions. I ask for JSON only (structured output / a schema), with a summary of at most 25 words.
+3. **Output checks:** I parse the JSON and check that the priority is one of the three allowed values and the summary is short. Anything else is thrown away. The suggestion is never executed or trusted blindly (this also limits prompt injection); a person can accept or change it.
+4. **Errors and slow calls:** a timeout of about 10 seconds, two retries with backoff for 429 and 5xx, and a circuit breaker so an outage does not pile up requests. On failure the ticket keeps working with the default priority `medium` and no summary, and the job is retried later.
+5. **Cost:** a small, cheap model; the ticket text is cut to a fixed length; results are cached by a hash of the text; a rate limit per user and a monthly budget alert; I log token counts so the real cost per ticket is visible.
+6. **Customer data:** before sending, I mask emails, phone numbers, card numbers and similar values. I would use a provider and plan with a data-processing agreement, no training on our data and (if possible) zero retention in the right region. Prompts and answers are not written to normal logs, and the keys are in a secret store.
+7. **Rollout:** an on/off setting per customer, and an offline test on a few hundred labelled tickets to measure how often the suggested priority matches the human one before it is shown to the team.
