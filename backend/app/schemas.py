@@ -44,3 +44,20 @@ class TicketOut(BaseModel):
     priority: TicketPriority
     created_at: datetime
     updated_at: datetime
+
+
+class TicketPage(BaseModel):
+    """One page of the ticket list plus the numbers needed to build a pager."""
+
+    items: list[TicketOut]
+    page: int
+    page_size: int
+    total_count: int
+    total_pages: int
+
+
+class TicketSummary(BaseModel):
+    """Ticket counts per status and per priority (zero when there are none)."""
+
+    by_status: dict[TicketStatus, int]
+    by_priority: dict[TicketPriority, int]

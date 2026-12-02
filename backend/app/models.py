@@ -35,12 +35,15 @@ class Ticket(Base):
     title: Mapped[str] = mapped_column(String(120))
     description: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[TicketStatus] = mapped_column(
-        _enum(TicketStatus, "ticket_status"), default=TicketStatus.OPEN
+        _enum(TicketStatus, "ticket_status"), default=TicketStatus.OPEN, index=True
     )
     priority: Mapped[TicketPriority] = mapped_column(
         _enum(TicketPriority, "ticket_priority"), default=TicketPriority.MEDIUM
     )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Indexed because the list is filtered by status and sorted by created_at.
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, index=True
+    )
     # onupdate refreshes the timestamp whenever the row is updated via the ORM.
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, onupdate=utcnow

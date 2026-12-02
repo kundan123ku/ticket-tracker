@@ -1,11 +1,12 @@
+from math import ceil
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_session
-from app.models import Ticket
-from app.schemas import TicketCreate, TicketOut, TicketUpdate
+from app.models import Ticket, TicketPriority, TicketStatus
+from app.schemas import TicketCreate, TicketOut, TicketPage, TicketSummary, TicketUpdate
 from app.services.ticket_service import TicketService
 
 router = APIRouter(prefix="/tickets", tags=["tickets"])
@@ -38,9 +39,31 @@ async def create_ticket(
     return ticket
 
 
-@router.get("", response_model=list[TicketOut])
-async def list_tickets(service: Service) -> list[Ticket]:
-    return list(await service.list())
+@router.get("", response_model=TicketPage)
+async def list_tickets(
+    service: Service,
+    status: Annotated[TicketStatus | None, Query(description="Only tickets with this status")] = None,
+    search: Annotated[str | None, Query(description="Case-insensitive match in the title")] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 10,
+) -> TicketPage:
+    tickets, total_count = await service.list_tickets(status, search, page, page_size)
+    return TicketPage(
+        items=[TicketOut.model_validate(t) for t in tickets],
+        page=page,
+        page_size=page_size,
+        total_count=total_count,
+        total_pages=ceil(total_count / page_size),
+    )
+
+
+# Declared before "/{ticket_id}" so "summary" is not read as a ticket id.
+@router.get("/summary", response_model=TicketSummary)
+async def get_summary(service: Service) -> TicketSummary:
+    return TicketSummary(
+        by_status=await service.count_by(Ticket.status, TicketStatus),
+        by_priority=await service.count_by(Ticket.priority, TicketPriority),
+    )
 
 
 @router.get("/{ticket_id}", response_model=TicketOut)
