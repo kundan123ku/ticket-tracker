@@ -29,7 +29,7 @@ public abstract class ApiTestBase : IAsyncLifetime
 
     public Task DisposeAsync()
     {
-        Factory.Dispose();
+        Factory.DisposeAndCleanUp();
         return Task.CompletedTask;
     }
 

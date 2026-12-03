@@ -63,17 +63,19 @@ public class TicketApiFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(Clock)));
     }
 
-    protected override void Dispose(bool disposing)
+    // Not a Dispose override: WebApplicationFactory.Dispose() calls DisposeAsync(), which calls
+    // Dispose(bool) again, so cleanup code in an override would run twice.
+    public void DisposeAndCleanUp()
     {
-        if (disposing && _sqlServer is not null)
+        if (_sqlServer is not null)
         {
             using var scope = Services.CreateScope();
             scope.ServiceProvider.GetRequiredService<TicketDbContext>().Database.EnsureDeleted();
         }
 
-        base.Dispose(disposing);
+        Dispose();
 
-        if (disposing && _sqlServer is null)
+        if (_sqlServer is null)
         {
             SqliteConnection.ClearAllPools(); // release the file before deleting it
             File.Delete(_sqliteFile);
