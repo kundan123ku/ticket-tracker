@@ -115,7 +115,7 @@ npm run build                                 # type-checks, then builds
 
 The tests start the real API in memory (`WebApplicationFactory`) with an empty database for each test, and talk to it over HTTP. They cover creating, validation, 404, filtering, search, paging, summary, update, delete, login, the 401 cases, CORS and unexpected errors. With `TEST_SQLSERVER` set, each test gets its own temporary SQL Server database that is created from the migrations and removed afterwards.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs the backend tests on SQLite, the same tests on a SQL Server service container, a check that the model and the migrations still match, and the frontend lint and build.
+GitHub Actions (`.github/workflows/ci.yml`) runs the backend tests on SQLite, the same tests on a SQL Server service container, a check that the model and the migrations still match, and the frontend lint and build. All three jobs pass on `main`.
 
 ## API
 
@@ -172,9 +172,11 @@ Errors are ProblemDetails (`application/problem+json`): invalid input is `400`, 
 
 ## What I could not check
 
-- **SQL Server itself.** The machine I built this on is an Apple Silicon Mac with neither SQL Server nor Docker, so I ran and tested everything on SQLite. The SQL Server migration was generated with `dotnet ef` and I read it, but I have not applied it to a SQL Server. The CI job `backend-sqlserver` is meant to prove that (the same tests on a real SQL Server), and so is `docker compose up`.
-- **Docker and GitHub Actions** were never run. I ran the commands they contain by hand (a Release publish started in Production mode from environment variables, the migration check, the tests, the frontend build) and the YAML parses.
-- **.NET 10.** The projects target `net10.0` but I ran them on a newer runtime (11) using `DOTNET_ROLL_FORWARD=Major`.
+I built this on an Apple Silicon Mac with neither SQL Server nor Docker, so on my machine everything ran on SQLite. GitHub Actions covers part of that gap:
+
+- **SQL Server:** the CI job `backend-sqlserver` runs the same 57 tests on a real SQL Server 2022 container, creating each test database from the migration, and they pass. I have not run the app against SQL Server by hand.
+- **.NET 10:** CI builds and tests on .NET 10. Locally I used a newer runtime (11) with `DOTNET_ROLL_FORWARD=Major`.
+- **Docker:** `docker compose up` and the two Dockerfiles were never run, and CI does not build the images. I ran what is inside them by hand (a Release publish, started in Production mode from environment variables), and the compose file parses.
 - The frontend has no automated tests. I checked it by hand in a browser.
 
 ## What I would improve with more time
