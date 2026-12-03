@@ -14,6 +14,8 @@ docker-compose.yml            SQL Server + API + frontend
 REVIEW.md                     Part 2 (code review) and the bonus answer
 ```
 
+**Live URL:** none. I did not deploy it (an Azure deployment is on the list at the end).
+
 ## Run it with Docker
 
 Needs Docker with Compose.
@@ -33,23 +35,32 @@ The API creates the tables itself on start (`Database__MigrateOnStart`). The dat
 
 Needs the .NET 10 SDK, Node 22.12+ and a SQL Server (LocalDB, Docker or Azure SQL). If you only have a newer .NET, set `DOTNET_ROLL_FORWARD=Major` first.
 
-**1. Backend.** .NET does not read `.env` files, so I use [user-secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets) for local settings (they are stored outside the repo):
+**1. Backend.** .NET does not read `.env` files, so I use [user-secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets) for local settings (they are stored outside the repo). First the login settings (see [Login](#login) for the hash):
 
 ```bash
 cd backend/TicketTracker.Api
-dotnet user-secrets set "ConnectionStrings:Default" "Server=localhost,1433;Database=TicketTracker;User Id=sa;Password=<your password>;TrustServerCertificate=True"
-dotnet user-secrets set "Database:MigrateOnStart" "true"        # creates the tables on start
 dotnet user-secrets set "Auth:Username" "demo"
-dotnet user-secrets set "Auth:PasswordHash" "<hash, see Login below>"
+dotnet user-secrets set "Auth:PasswordHash" "<hash>"
 dotnet user-secrets set "Jwt:Secret" "<at least 32 characters>"
-dotnet run                                                       # http://localhost:8000/swagger
 ```
 
-**No SQL Server on your machine?** For a quick look you can use SQLite instead. It only exists for this and for the tests; the migrations are written for SQL Server.
+Then pick a database:
 
 ```bash
+# a) SQL Server
+dotnet user-secrets set "ConnectionStrings:Default" "Server=localhost,1433;Database=TicketTracker;User Id=sa;Password=<your password>;TrustServerCertificate=True"
+dotnet user-secrets set "Database:MigrateOnStart" "true"      # creates the tables on start
+
+# b) SQLite, if you have no SQL Server. Only meant for a quick look and for the tests;
+#    the migrations are written for SQL Server.
 dotnet user-secrets set "Database:Provider" "Sqlite"
 dotnet user-secrets set "ConnectionStrings:Default" "Data Source=tickets.db"
+```
+
+Then start it:
+
+```bash
+dotnet run                  # http://localhost:8000/swagger
 ```
 
 **2. Frontend** (second terminal):

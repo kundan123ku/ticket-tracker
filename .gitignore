@@ -4,6 +4,7 @@ obj/
 *.user
 .vs/
 TestResults/
+*.db
 
 # --- Node / Vite ---
 node_modules/
